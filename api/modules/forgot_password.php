@@ -17,14 +17,14 @@ if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
 try {
     $db = getDB();
     
-    // Verificar si el usuario existe
+    // 1. Verificar si el usuario existe
     $sql = "SELECT id, email FROM users WHERE email = ? LIMIT 1";
     $stmt = $db->prepare($sql);
     $stmt->execute([$email]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$user) {
-        // Por seguridad, no revelamos si el correo existe o no.
+        // Por seguridad, no revelamos si el correo existe o no
         jsonSuccess(['message' => 'Si existe una cuenta asociada, recibirás un correo con el enlace de recuperación.']);
         exit;
     }
@@ -34,28 +34,24 @@ try {
     $expires_at = date('Y-m-d H:i:s', time() + 3600);
     $created_at = date('Y-m-d H:i:s');
 
-    // Insertar token en password_resets
+    // 2. Insertar token en password_resets
     $insert = "INSERT INTO password_resets (user_id, token, expires_at, created_at) VALUES (?, ?, ?, ?)";
     $stmtInsert = $db->prepare($insert);
     $stmtInsert->execute([$user_id, $token, $expires_at, $created_at]);
 
-    // Construir enlace (Ajusta esto a la URL real de tu página web)
-    $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'];
-    // Como estamos en la API, la ruta base suele ser diferente. 
-    // Aquí asumo que tu web está en la raíz del dominio de Render.
+    // 3. Construir enlace
     $resetLink = "https://vetctrl.onrender.com/public/reset_password.php?token=" . urlencode($token) . "&email=" . urlencode($email);
 
     $subject = 'Restablecer contraseña - VetCtrl';
-    $message = "Hola,\n\nSe solicitó restablecer la contraseña para tu cuenta en VetCtrl. Haz clic en el siguiente enlace o pégalo en tu navegador:\n\n" . $resetLink . "\n\nEste enlace expirará en 1 hora. Si no solicitaste este restablecimiento, puedes ignorar este correo.\n\nSaludos.";
+    $message = "Hola,\n\nSe solicitó restablecer la contraseña para tu cuenta en VetCtrl. Haz clic en el siguiente enlace:\n\n" . $resetLink . "\n\nEste enlace expirará en 1 hora. Si no solicitaste este restablecimiento, puedes ignorar este correo.";
 
-    // --- Lógica de envío con SendGrid (tu código) ---
-    $apiKey = getenv('SMTP_PASS') ?: getenv('SENDGRID_API_KEY');
+    // 4. Envío con SendGrid
+    $apiKey = getenv('SENDGRID_API_KEY') ?: getenv('SMTP_PASS');
     if (empty($apiKey)) {
         jsonError('Error de configuración: API Key de SendGrid no encontrada.', 500);
     }
 
-    $fromEmail = getenv('SENDGRID_FROM_EMAIL') ?: 'no-reply@tudominio.com';
+    $fromEmail = getenv('SENDGRID_FROM_EMAIL') ?: 'no-reply@vetctrl.com';
     $fromName  = getenv('SENDGRID_FROM_NAME') ?: 'VetCtrl';
 
     $data = [
@@ -93,10 +89,10 @@ try {
         jsonSuccess(['message' => 'Correo enviado. Revisa tu bandeja de entrada o spam.']);
     } else {
         error_log("SendGrid Error: HTTP $httpCode - $response");
-        jsonError('No se pudo enviar el correo automáticamente. Intenta de nuevo más tarde.', 500);
+        jsonError('No se pudo enviar el correo automáticamente.', 500);
     }
 
 } catch (Exception $e) {
     error_log("PDO Error en forgot_password: " . $e->getMessage());
-    jsonError('Error interno en la base de datos'), 500); 
+    jsonError('Error interno en la base de datos', 500);
 }
