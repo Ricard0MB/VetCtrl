@@ -36,7 +36,7 @@ if (isset($data['entry'][0]['changes'][0]['value']['messages'][0])) {
 
         // Buscamos al usuario en la BD por su número de teléfono
         // (Asumiendo que guardaste el número con código de país, ej: 58414...)
-        $stmt = $db->prepare("SELECT id, username, role_name FROM users WHERE phone = ? LIMIT 1");
+        $stmt = $db->prepare("SELECT id, username FROM users WHERE phone = ? LIMIT 1");
         $stmt->execute([$fromPhone]);
         $user = $stmt->fetch();
 
