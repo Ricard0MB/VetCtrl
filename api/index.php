@@ -53,6 +53,7 @@ $routes = [
     'prices'              => __DIR__ . '/modules/prices.php',
     'users'               => __DIR__ . '/modules/users.php',
     'vets'                => __DIR__ . '/modules/vets.php',
+    'whatsapp'            => __DIR__ . '/modules/whatsapp_webhook.php',
 ];
 
 if (!isset($routes[$resource])) {
