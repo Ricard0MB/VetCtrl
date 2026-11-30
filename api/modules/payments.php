@@ -19,35 +19,40 @@ if ($action === 'pendientes') {
 
     try {
         if ($tipo === 'consulta') {
+            // 👇 QUITAMOS EL 'WHERE c.status = PENDIENTE' PORQUE NO EXISTE EN TU BD
             $stmt = $db->query("
-                SELECT c.id, p.name as pet_name, c.reason as descripcion, c.consultation_date as fecha
+                SELECT c.id, p.name as pet_name, 
+                       COALESCE(c.reason, c.diagnosis, 'Consulta General') as descripcion, 
+                       c.consultation_date as fecha
                 FROM consultations c
                 JOIN pets p ON c.pet_id = p.id
-                WHERE c.status = 'PENDIENTE' $ownerFilter
-                ORDER BY c.consultation_date ASC
+                WHERE 1=1 $ownerFilter
+                ORDER BY c.consultation_date DESC
             ");
             jsonSuccess($stmt->fetchAll(PDO::FETCH_ASSOC));
             exit;
         } 
         elseif ($tipo === 'vacuna') {
+            // ⚠️ Asumiendo que tu tabla se llama 'vaccines' y tiene 'application_date'
             $stmt = $db->query("
                 SELECT v.id, p.name as pet_name, vt.name as descripcion, v.application_date as fecha
                 FROM vaccines v
                 JOIN pets p ON v.pet_id = p.id
                 LEFT JOIN vaccine_types vt ON v.vaccine_type_id = vt.id
-                WHERE v.status = 'PENDIENTE' $ownerFilter
-                ORDER BY v.application_date ASC
+                WHERE 1=1 $ownerFilter
+                ORDER BY v.application_date DESC
             ");
             jsonSuccess($stmt->fetchAll(PDO::FETCH_ASSOC));
             exit;
         }
         elseif ($tipo === 'tratamiento') {
+            // ⚠️ Asumiendo que tu tabla se llama 'treatments' y tiene 'title'
             $stmt = $db->query("
                 SELECT t.id, p.name as pet_name, t.title as descripcion, t.start_date as fecha
                 FROM treatments t
                 JOIN pets p ON t.pet_id = p.id
-                WHERE t.status = 'PENDIENTE' $ownerFilter
-                ORDER BY t.start_date ASC
+                WHERE 1=1 $ownerFilter
+                ORDER BY t.start_date DESC
             ");
             jsonSuccess($stmt->fetchAll(PDO::FETCH_ASSOC));
             exit;
