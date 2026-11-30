@@ -48,9 +48,11 @@ $routes = [
     'treatments-catalog'  => __DIR__ . '/modules/treatments_catalog.php',
     'chatbot'             => __DIR__ . '/modules/chatbot.php',
     'forgot-password'     => __DIR__ . '/modules/forgot_password.php',
-    'payments' => __DIR__ . '/modules/payments.php',
-    'webhook'  => __DIR__ . '/modules/payments_webhook.php',
-    'prices' => __DIR__ . '/modules/prices.php'
+    'payments'            => __DIR__ . '/modules/payments.php',
+    'webhook'             => __DIR__ . '/modules/payments_webhook.php',
+    'prices'              => __DIR__ . '/modules/prices.php',
+    'users'               => __DIR__ . '/modules/users.php',
+    'vets'                => __DIR__ . '/modules/vets.php',
 ];
 
 if (!isset($routes[$resource])) {
