@@ -37,11 +37,16 @@ if ($tasa_bcv <= 0) {
 $monto_ves = $monto_usd * $tasa_bcv;
 
 // --- 2. Crear link de pago en WayuPay (sandbox) ---
-$wayuPayload = [
-    'amount' => ['value' => $monto_usd, 'currency' => 'USD'],
-    'product_name' => 'Servicio Veterinario',
-    'product_description' => 'Cita #' . $cita_id, // requerido siempre
-];
+    $wayuPayload = [
+        'amount' => [
+            'value' => $monto_usd, 
+            'currency' => 'USD'
+        ],
+        // 👇 AQUÍ LE FORZAMOS A WAYU PAY EL MONTO EXACTO EN BOLÍVARES
+        'amount_ves' => round($monto_ves, 2), 
+        'product_name' => 'Servicio Veterinario',
+        'product_description' => 'Cita #' . $cita_id,
+    ];
 $payloadJson = json_encode($wayuPayload);
 
 $publicKey = getenv('WAYU_PUBLIC_KEY'); // pk_sbox_...
