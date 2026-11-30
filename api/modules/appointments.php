@@ -139,6 +139,20 @@ switch (true) {
 
         $formatted = date('Y-m-d H:i:s', $ts);
 
+        // 👇 NUEVA VALIDACIÓN: Doble reserva del Veterinario
+        $stmtCheck = $db->prepare("
+            SELECT id FROM appointments 
+            WHERE attendant_id = :vet_id 
+            AND appointment_date = :date 
+            AND status != 'CANCELADA'
+        ");
+        $stmtCheck->execute([':vet_id' => $vetId, ':date' => $formatted]);
+        
+        if ($stmtCheck->rowCount() > 0) {
+            jsonError('El veterinario ya tiene una cita agendada en este horario. Por favor, selecciona otra hora o elige otro especialista.', 409);
+        }
+        // 👆 FIN DE LA VALIDACIÓN
+
         // Insertar
         $stmt = $db->prepare("
             INSERT INTO appointments (pet_id, attendant_id, appointment_date, reason, status, created_at)
