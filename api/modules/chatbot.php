@@ -70,7 +70,7 @@ $prompt .= "Pregunta: " . $message;
 $apiKey = getenv('GEMINI_API_KEY');
 if (!$apiKey) jsonError('Error de configuración: Falta GEMINI_API_KEY', 500);
 // 👇 Usamos gemini-1.5-flash por defecto que es el más rápido y estable
-$modelo = getenv('GEMINI_MODEL') ?: 'gemini-1.5-flash'; 
+$modelo = getenv('GEMINI_MODEL') ?: 'gemini-2.5-flash'; 
 $url = "https://generativelanguage.googleapis.com/v1beta/models/" . $modelo . ":generateContent?key=" . $apiKey;
 
 $data = [
