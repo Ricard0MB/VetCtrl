@@ -35,31 +35,35 @@ if (isset($data['entry'][0]['changes'][0]['value']['messages'][0])) {
         $db = getDB();
 
         // Buscamos al usuario en la BD por su número de teléfono
-        // (Asumiendo que guardaste el número con código de país, ej: 58414...)
         $stmt = $db->prepare("SELECT id, username FROM users WHERE phone = ? LIMIT 1");
         $stmt->execute([$fromPhone]);
         $user = $stmt->fetch();
 
+        // 👇 LÓGICA CORREGIDA: Guardar en bitácora siempre, exista o no el usuario
         if ($user) {
-            // Aquí iría la lógica real de llamar a Gemini.
-            // Para la simulación, simulamos que Gemini respondió:
+            $roleId = $user['id'];
+            $username = $user['username'];
             $botReply = "Hola {$user['username']}, soy VetBot. He recibido tu mensaje: '{$messageText}'. ¿En qué te puedo ayudar?";
-
-            // En producción, aquí llamarías a la API de Meta para enviar el mensaje de vuelta:
-            /*
-            $metaUrl = "https://graph.facebook.com/v18.0/TU_PHONE_NUMBER_ID/messages";
-            $metaPayload = [
-                "messaging_product" => "whatsapp",
-                "to" => $fromPhone,
-                "text" => ["body" => $botReply]
-            ];
-            // cURL para enviar a Meta...
-            */
-
-            // Registrar en bitácora para mostrar en la app
-            $db->prepare("INSERT INTO db_bitacora (role_id, username, action, timestamp) VALUES (?, ?, ?, NOW())")
-               ->execute([$user['id'], $user['username'], "WhatsApp recibido de $fromPhone: $messageText"]);
+        } else {
+            $roleId = 0; // 0 indica que es un número no registrado
+            $username = "Desconocido ($fromPhone)";
+            $botReply = "Hola, soy VetBot. He recibido tu mensaje: '{$messageText}'. ¿En qué te puedo ayudar?";
         }
+
+        // Registrar en bitácora SIEMPRE
+        $db->prepare("INSERT INTO db_bitacora (role_id, username, action, timestamp) VALUES (?, ?, ?, NOW())")
+           ->execute([$roleId, $username, "WhatsApp recibido de $fromPhone: $messageText"]);
+
+        // En producción, aquí llamarías a la API de Meta para enviar el mensaje de vuelta:
+        /*
+        $metaUrl = "https://graph.facebook.com/v18.0/TU_PHONE_NUMBER_ID/messages";
+        $metaPayload = [
+            "messaging_product" => "whatsapp",
+            "to" => $fromPhone,
+            "text" => ["body" => $botReply]
+        ];
+        // cURL para enviar a Meta...
+        */
     }
 }
 
