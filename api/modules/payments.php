@@ -6,8 +6,59 @@ require_once __DIR__ . '/../core/auth.php';
 
 $user = requireAuth();
 $db = getDB();
-$body = getJsonBody();
 
+// 👇 NUEVA LÓGICA: OBTENER LISTA DE PENDIENTES POR PAGAR
+$action = $_GET['action'] ?? 'create';
+
+if ($action === 'pendientes') {
+    $tipo = $_GET['tipo'] ?? '';
+    $isOwner = ($user['role_name'] === 'Propietario');
+    
+    // Filtro de seguridad: si es un cliente, solo ve sus propias mascotas
+    $ownerFilter = $isOwner ? " AND p.owner_id = " . (int)$user['id'] : "";
+
+    try {
+        if ($tipo === 'consulta') {
+            $stmt = $db->query("
+                SELECT c.id, p.name as pet_name, c.reason as descripcion, c.consultation_date as fecha
+                FROM consultations c
+                JOIN pets p ON c.pet_id = p.id
+                WHERE c.status = 'PENDIENTE' $ownerFilter
+                ORDER BY c.consultation_date ASC
+            ");
+            jsonSuccess($stmt->fetchAll(PDO::FETCH_ASSOC));
+            exit;
+        } 
+        elseif ($tipo === 'vacuna') {
+            $stmt = $db->query("
+                SELECT v.id, p.name as pet_name, vt.name as descripcion, v.application_date as fecha
+                FROM vaccines v
+                JOIN pets p ON v.pet_id = p.id
+                LEFT JOIN vaccine_types vt ON v.vaccine_type_id = vt.id
+                WHERE v.status = 'PENDIENTE' $ownerFilter
+                ORDER BY v.application_date ASC
+            ");
+            jsonSuccess($stmt->fetchAll(PDO::FETCH_ASSOC));
+            exit;
+        }
+        elseif ($tipo === 'tratamiento') {
+            $stmt = $db->query("
+                SELECT t.id, p.name as pet_name, t.title as descripcion, t.start_date as fecha
+                FROM treatments t
+                JOIN pets p ON t.pet_id = p.id
+                WHERE t.status = 'PENDIENTE' $ownerFilter
+                ORDER BY t.start_date ASC
+            ");
+            jsonSuccess($stmt->fetchAll(PDO::FETCH_ASSOC));
+            exit;
+        }
+    } catch (Exception $e) {
+        jsonError('Error al buscar pendientes: ' . $e->getMessage(), 500);
+    }
+}
+
+// --- FLUJO NORMAL DE CREACIÓN DE PAGO ---
+$body = getJsonBody();
 $cita_id = $body['cita_id'] ?? null;
 $monto_usd = $body['monto_usd'] ?? 0;
 $concepto = $body['concepto'] ?? 'Servicio Veterinario';
@@ -38,7 +89,7 @@ if ($tasa_bcv <= 0) {
 $monto_ves = $monto_usd * $tasa_bcv;
 
 // --- 2. Crear link de pago en WayuPay (sandbox) ---
-    $wayuPayload = [
+$wayuPayload = [
     'amount' => [
         'value' => round($monto_ves, 2),
         'currency' => 'VES'
