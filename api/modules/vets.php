@@ -20,11 +20,13 @@ if ($action === 'stats') {
             (SELECT COUNT(*) FROM treatments WHERE attendant_id = ? AND MONTH(start_date) = MONTH(CURRENT_DATE())) as tratamientos
     ";
     
-    $stmt = $db->prepare($sql);
-    $stmt->execute([$vet_id, $vet_id, $vet_id, $vet_id]);
-    $stats = $stmt->fetch(PDO::FETCH_ASSOC);
-    
-    jsonSuccess($stats);
+    // En vets.php, cambia el jsonSuccess final por:
+$stmtName = $db->prepare("SELECT username FROM users WHERE id = ?");
+$stmtName->execute([$vetId]);
+$vetName = $stmtName->fetchColumn();
+
+$stats['vet_name'] = $vetName;
+jsonSuccess($stats);
     exit;
 }
 ?>
