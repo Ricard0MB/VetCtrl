@@ -1,5 +1,5 @@
 <?php
-// api/modules/chatbot.php - Versión Segura, Rápida y con Menú
+// api/modules/chatbot.php - Versión Segura, Rápida y con Selección de Veterinario
 
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/response.php';
@@ -30,6 +30,14 @@ foreach ($mascotas as $m) {
     $listaMascotasTexto .= "- ID: {$m['id']}, Nombre: {$m['name']}, Especie: {$m['species_name']}\n";
 }
 
+// 👇 NUEVO: Obtener lista de Veterinarios
+$stmtVets = $db->query("SELECT id, username, specialty FROM users WHERE role_id = 1");
+$vets = $stmtVets->fetchAll();
+$listaVetsTexto = "";
+foreach ($vets as $v) {
+    $listaVetsTexto .= "- ID: {$v['id']}, Nombre: Dr(a). {$v['username']}, Especialidad: {$v['specialty']}\n";
+}
+
 // Estadísticas
 $stmtStats = $db->prepare("
     SELECT 
@@ -41,18 +49,20 @@ $stats = $stmtStats->fetch();
 
 $permisoRegistro = $isOwner ? "NO puedes registrar mascotas. Solo el admin/vet puede." : "SÍ puedes registrar mascotas para cualquier dueño.";
 
-// 2. Prompt actualizado con menú y aviso médico
+// 2. Prompt actualizado
 $prompt = <<<PROMPT
 Eres VetBot, el asistente virtual de VetCtrl.
 Usuario: '{$user['username']}' | Rol: '{$user['role_name']}'
 Mascotas accesibles:
 {$listaMascotasTexto}
+Veterinarios disponibles:
+{$listaVetsTexto}
 Regla de tu rol: {$permisoRegistro}
 Estadísticas actuales: {$stats['total_pets']} mascotas, {$stats['citas_pendientes']} citas pendientes.
 
 REGLAS DE RESPUESTA (obligatorias):
 - Si el usuario envía "🩺 Consulta médica" o pregunta por síntomas/salud -> Responde amablemente y SIEMPRE termina con este texto exacto en una línea aparte: "⚠️ Recuerde que esta información es solo un consejo orientativo y no reemplaza una visita al especialista veterinario."
-- Si el usuario pide AGENDAR una cita -> responde ÚNICAMENTE con este JSON: {"accion":"agendar_cita","pet_id":ID,"fecha":"YYYY-MM-DD HH:MM:SS","motivo":"texto"}
+- Si el usuario pide AGENDAR una cita -> Pregúntale con qué veterinario de la lista desea atenderse si no lo ha dicho. Si ya tienes los datos, responde ÚNICAMENTE con este JSON: {"accion":"agendar_cita","pet_id":ID,"vet_id":ID_VETERINARIO,"fecha":"YYYY-MM-DD HH:MM:SS","motivo":"texto"}
 - Si el usuario pide REGISTRAR una mascota y eres Admin/Vet -> Si faltan datos, pregúntalos. Si los tienes, responde SOLO con JSON: {"accion":"registrar_mascota","nombre":"texto","especie":"texto","genero":"Macho/Hembra"}
 - Si el usuario pide EDITAR una mascota -> Pregúntale qué desea cambiar. Si ya lo dijo, responde SOLO con JSON: {"accion":"editar_mascota","pet_id":ID,"nombre":"texto"}
 - Si hay AMBIGÜEDAD -> responde ÚNICAMENTE con este JSON: {"accion":"pedir_aclaracion","pregunta":"texto","opciones":[{"id":1,"texto":"Luna (Perro)"}]}
@@ -63,7 +73,7 @@ NUNCA mezcles texto y JSON. NUNCA uses bloques de código.
 Pregunta: {$message}
 PROMPT;
 
-// 3. Llamada a Gemini (Optimizada para velocidad)
+// 3. Llamada a Gemini
 $apiKey = getenv('GEMINI_API_KEY');
 if (!$apiKey) jsonError('Error de configuración: Falta GEMINI_API_KEY', 500);
 $modelo = getenv('GEMINI_MODEL') ?: 'gemini-3.5-flash';
@@ -71,7 +81,6 @@ $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelo}:genera
 
 $data = [
     "contents" => [["parts" => [["text" => $prompt]]]],
-    // 👇 ESTO HACE QUE RESPONDA EN 1 O 2 SEGUNDOS
     "generationConfig" => [
         "thinkingConfig" => ["thinkingLevel" => "minimal"] 
     ]
@@ -112,16 +121,28 @@ if ($textoIA !== '') {
             } 
             elseif ($accionData['accion'] === 'agendar_cita') {
                 $pet_id = (int)($accionData['pet_id'] ?? 0);
+                $vet_id = (int)($accionData['vet_id'] ?? $user['id']); // Si la IA no elige uno, se asigna al mismo
                 $fecha = $accionData['fecha'] ?? '';
+                $motivo = $accionData['motivo'] ?? '';
+
                 $stmtCheck = $db->prepare("SELECT owner_id FROM pets WHERE id = :id");
                 $stmtCheck->execute([':id' => $pet_id]);
                 $dueno = $stmtCheck->fetch();
+
                 if ($pet_id <= 0 || ($isOwner && (int)$dueno['owner_id'] !== (int)$user['id'])) {
                     $responsePayload = ['texto' => "❌ No tienes permiso o la mascota no es válida."];
                 } else {
-                    $stmt = $db->prepare("INSERT INTO appointments (pet_id, attendant_id, appointment_date, reason, status) VALUES (:pet_id, :attendant_id, :date, :reason, 'PENDIENTE')");
-                    $stmt->execute([':pet_id' => $pet_id, ':attendant_id' => $user['id'], ':date' => $fecha, ':reason' => "IA: " . ($accionData['motivo'] ?? '')]);
-                    $responsePayload = ['texto' => "✅ He agendado la cita para el día **{$fecha}**."];
+                    // 👇 Validación de doble reserva
+                    $stmtCheckVet = $db->prepare("SELECT id FROM appointments WHERE attendant_id = :vet_id AND appointment_date = :date AND status != 'CANCELADA'");
+                    $stmtCheckVet->execute([':vet_id' => $vet_id, ':date' => $fecha]);
+
+                    if ($stmtCheckVet->rowCount() > 0) {
+                        $responsePayload = ['texto' => "❌ El veterinario seleccionado ya tiene una cita en ese horario. Por favor, elige otra hora u otro especialista."];
+                    } else {
+                        $stmt = $db->prepare("INSERT INTO appointments (pet_id, attendant_id, appointment_date, reason, status) VALUES (:pet_id, :attendant_id, :date, :reason, 'PENDIENTE')");
+                        $stmt->execute([':pet_id' => $pet_id, ':attendant_id' => $vet_id, ':date' => $fecha, ':reason' => "IA: " . $motivo]);
+                        $responsePayload = ['texto' => "✅ He agendado la cita con el especialista para el día **{$fecha}**."];
+                    }
                 }
             }
             elseif ($accionData['accion'] === 'registrar_mascota') {
@@ -159,7 +180,6 @@ if ($textoIA !== '') {
             error_log("Error acción: " . $e->getMessage());
         }
     } else {
-        // Si es texto plano, verificar si es consulta médica para forzar el aviso
         if (stripos($message, 'consulta') !== false || stripos($message, 'síntoma') !== false || stripos($message, 'duele') !== false || stripos($message, 'salud') !== false) {
             if (strpos($textoIA, '⚠️ Recuerde') === false) {
                 $textoIA .= "\n\n⚠️ Recuerde que esta información es solo un consejo orientativo y no reemplaza una visita al especialista veterinario.";
