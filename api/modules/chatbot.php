@@ -83,6 +83,7 @@ $data = [
     "contents" => [["parts" => [["text" => $prompt]]]],
     "generationConfig" => [
         "thinkingConfig" => ["thinkingLevel" => "minimal"] 
+    "maxOutputTokens" => 400
     ]
 ];
 
