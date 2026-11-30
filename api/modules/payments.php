@@ -10,6 +10,7 @@ $body = getJsonBody();
 
 $cita_id = $body['cita_id'] ?? null;
 $monto_usd = $body['monto_usd'] ?? 0;
+$concepto = $body['concepto'] ?? 'Servicio Veterinario';
 
 // --- 1. Obtener tasa BCV desde Cotizave (CORREGIDO) ---
 $ch = curl_init('https://api.cotizave.com/v2/fx/VE/rates/ve-bcv'); // URL correcta
@@ -38,13 +39,13 @@ $monto_ves = $monto_usd * $tasa_bcv;
 
 // --- 2. Crear link de pago en WayuPay (sandbox) ---
     $wayuPayload = [
-        'amount' => [
-            'value' => round($monto_ves, 2), // Le enviamos el monto exacto en Bs
-            'currency' => 'VES'              // Le decimos que cobre en Bolívares
-        ],
-        'product_name' => 'Servicio Veterinario',
-        'product_description' => 'Cita #' . $cita_id,
-    ];
+    'amount' => [
+        'value' => round($monto_ves, 2),
+        'currency' => 'VES'
+    ],
+    'product_name' => $concepto,
+    'product_description' => 'Pago procesado por VetCtrl',
+];
 
 $payloadJson = json_encode($wayuPayload);
 
