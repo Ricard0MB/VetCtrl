@@ -93,7 +93,22 @@ if ($response === false) jsonError('Error de conexión: ' . $curlErr, 502);
 error_log("GEMINI RAW RESPONSE: " . $response); 
 
 $json = json_decode($response, true);
+
+// 👇 NUEVO: Mostrar si Google devolvió un error
+if (isset($json['error'])) {
+    $errorMsg = $json['error']['message'] ?? 'Error desconocido de Google';
+    jsonSuccess(['reply' => ['texto' => "⚠️ Error de Gemini: " . $errorMsg]]);
+    exit;
+}
+
 $textoIA = trim($json['candidates'][0]['content']['parts'][0]['text'] ?? '');
+
+// 👇 NUEVO: Mostrar si la respuesta vino vacía
+if ($textoIA === '') {
+    jsonSuccess(['reply' => ['texto' => "⚠️ Gemini no devolvió texto. Respuesta cruda: " . substr($response, 0, 100)]]);
+    exit;
+}
+
 $responsePayload = ['texto' => 'No entendí tu solicitud.'];
 
 // 5. Parseo tolerante
