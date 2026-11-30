@@ -1,5 +1,5 @@
 <?php
-// api/modules/chatbot.php - Versión Segura, Rápida y con Selección de Veterinario
+// api/modules/chatbot.php - Versión Definitiva y Estable
 
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/response.php';
@@ -49,7 +49,7 @@ $stats = $stmtStats->fetch();
 
 $permisoRegistro = $isOwner ? "NO puedes registrar mascotas. Solo el admin/vet puede." : "SÍ puedes registrar mascotas para cualquier dueño.";
 
-// 3. Armar el prompt (Sin heredoc para evitar errores de sintaxis)
+// 3. Armar el prompt
 $prompt  = "Eres VetBot, el asistente virtual de VetCtrl.\n";
 $prompt .= "Usuario: '" . $user['username'] . "' | Rol: '" . $user['role_name'] . "'\n";
 $prompt .= "Mascotas accesibles:\n" . $listaMascotasTexto . "\n";
@@ -58,7 +58,7 @@ $prompt .= "Regla de tu rol: " . $permisoRegistro . "\n";
 $prompt .= "Estadísticas actuales: " . $stats['total_pets'] . " mascotas, " . $stats['citas_pendientes'] . " citas pendientes.\n\n";
 $prompt .= "REGLAS DE RESPUESTA (obligatorias):\n";
 $prompt .= "- Si el usuario envía '🩺 Consulta médica' o pregunta por síntomas/salud -> Responde amablemente y SIEMPRE termina con este texto exacto en una línea aparte: '⚠️ Recuerde que esta información es solo un consejo orientativo y no reemplaza una visita al especialista veterinario.'\n";
-$prompt .= "- Si el usuario pide AGENDAR una cita -> Pregúntale con cuál de los veterinarios de la lista desea atenderse (solo menciona los nombres) si no lo ha dicho. Si ya tienes los datos, responde ÚNICAMENTE con este JSON: {\"accion\":\"agendar_cita\",\"pet_id\":ID,\"vet_id\":ID_VETERINARIO,\"fecha\":\"YYYY-MM-DD HH:MM:SS\",\"motivo\":\"texto\"}\n";
+$prompt .= "- Si el usuario pide AGENDAR una cita -> Pregúntale con cuál de los veterinarios de la lista desea atenderse si no lo ha dicho. Si ya tienes los datos, responde ÚNICAMENTE con este JSON: {\"accion\":\"agendar_cita\",\"pet_id\":ID,\"vet_id\":ID_VETERINARIO,\"fecha\":\"YYYY-MM-DD HH:MM:SS\",\"motivo\":\"texto\"}\n";
 $prompt .= "- Si el usuario pide REGISTRAR una mascota y eres Admin/Vet -> Si faltan datos, pregúntalos. Si los tienes, responde SOLO con JSON: {\"accion\":\"registrar_mascota\",\"nombre\":\"texto\",\"especie\":\"texto\",\"genero\":\"Macho/Hembra\"}\n";
 $prompt .= "- Si el usuario pide EDITAR una mascota -> Pregúntale qué desea cambiar. Si ya lo dijo, responde SOLO con JSON: {\"accion\":\"editar_mascota\",\"pet_id\":ID,\"nombre\":\"texto\"}\n";
 $prompt .= "- Si hay AMBIGÜEDAD -> responde ÚNICAMENTE con este JSON: {\"accion\":\"pedir_aclaracion\",\"pregunta\":\"texto\",\"opciones\":[{\"id\":1,\"texto\":\"Luna (Perro)\"}]}\n";
@@ -66,31 +66,31 @@ $prompt .= "- Para CUALQUIER OTRA COSA -> responde en TEXTO PLANO, sin JSON.\n\n
 $prompt .= "NUNCA mezcles texto y JSON. NUNCA uses bloques de código.\n\n";
 $prompt .= "Pregunta: " . $message;
 
-// 4. Llamada a Gemini (Optimizada)
+// 4. Llamada a Gemini (Configuración limpia y rápida)
 $apiKey = getenv('GEMINI_API_KEY');
 if (!$apiKey) jsonError('Error de configuración: Falta GEMINI_API_KEY', 500);
-$modelo = getenv('GEMINI_MODEL') ?: 'gemini-3.5-flash';
+// 👇 Usamos gemini-1.5-flash por defecto que es el más rápido y estable
+$modelo = getenv('GEMINI_MODEL') ?: 'gemini-1.5-flash'; 
 $url = "https://generativelanguage.googleapis.com/v1beta/models/" . $modelo . ":generateContent?key=" . $apiKey;
 
 $data = [
-    "contents" => [["parts" => [["text" => $prompt]]]],
-    "generationConfig" => [
-        "thinkingConfig" => ["thinkingLevel" => "minimal"],
-        "maxOutputTokens" => 400 
-    ]
+    "contents" => [["parts" => [["text" => $prompt]]]]
+    // 👇 QUITAMOS el thinkingConfig y maxOutputTokens para que no falle
 ];
 
 $ch = curl_init($url);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));
 curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-curl_setopt($ch, CURLOPT_TIMEOUT, 45); // Aumentado a 45 segundos
-curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
+curl_setopt($ch, CURLOPT_TIMEOUT, 30); 
 $response = curl_exec($ch);
 $curlErr = curl_error($ch);
 curl_close($ch);
 
 if ($response === false) jsonError('Error de conexión: ' . $curlErr, 502);
+
+// 👇 ESTO ES PARA DEBUG. Si falla, mira los logs en Render
+error_log("GEMINI RAW RESPONSE: " . $response); 
 
 $json = json_decode($response, true);
 $textoIA = trim($json['candidates'][0]['content']['parts'][0]['text'] ?? '');
